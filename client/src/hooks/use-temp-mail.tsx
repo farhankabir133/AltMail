@@ -15,11 +15,13 @@ interface Message {
   sender: string;
   subject: string;
   textBody?: string;
-  receivedAt: string;
+  htmlBody?: string;
+  receivedAt: Date;
 }
 
 export function useTempMail() {
   const [currentEmail, setCurrentEmail] = useState<TempEmail | null>(null);
+  const [localMessages, setLocalMessages] = useState<Message[]>([]);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -30,7 +32,9 @@ export function useTempMail() {
       return response.json();
     },
     onSuccess: (data) => {
-      setCurrentEmail(data);
+  setCurrentEmail(data);
+  // reset local messages when a new email is generated
+  setLocalMessages([]);
       toast({
         title: "Success",
         description: "New email generated successfully!",
@@ -78,6 +82,30 @@ export function useTempMail() {
     enabled: !!currentEmail?.id,
     refetchInterval: 5000, // Poll every 5 seconds
   });
+
+  // Merge fetched messages incrementally into localMessages to avoid duplicates
+  useEffect(() => {
+    if (!Array.isArray(messages)) return;
+
+    const incoming: Message[] = messages.map((m: any) => ({
+      id: m.id,
+      sender: m.sender,
+      subject: m.subject,
+      textBody: m.textBody || m.text || m.intro || '',
+      htmlBody: m.htmlBody || m.html || undefined,
+      receivedAt: m.receivedAt ? new Date(m.receivedAt) : new Date(),
+    }));
+
+    setLocalMessages((prev) => {
+      const existingIds = new Set(prev.map((p) => p.id));
+      const newOnes = incoming.filter((inc) => !existingIds.has(inc.id));
+      if (newOnes.length === 0) return prev;
+
+      const merged = [...prev, ...newOnes];
+      merged.sort((a, b) => new Date(a.receivedAt).getTime() - new Date(b.receivedAt).getTime());
+      return merged;
+    });
+  }, [messages]);
 
   // Payment initiation
   const initiatePaymentMutation = useMutation({
@@ -162,10 +190,8 @@ export function useTempMail() {
 
   return {
     currentEmail,
-    messages: Array.isArray(messages) ? messages.map((msg: any) => ({
-      ...msg,
-      receivedAt: new Date(msg.receivedAt),
-    })) : [],
+  // expose incremental deduplicated messages
+  messages: localMessages,
     generateEmail: generateEmailMutation.mutate,
     extendTimer: extendTimerMutation.mutate,
     initiatePayment: initiatePaymentMutation.mutate,

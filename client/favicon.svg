@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="g" cx="30%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#5ef3ff"/>
+      <stop offset="50%" stop-color="#b36cff"/>
+      <stop offset="100%" stop-color="#ff5ec4"/>
+    </radialGradient>
+    <filter id="f" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="2" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <rect width="64" height="64" rx="12" fill="#070712"/>
+  <g filter="url(#f)">
+    <circle cx="22" cy="20" r="12" fill="url(#g)" fill-opacity="0.95" />
+    <path d="M30 36c6-4 14-6 20-2" stroke="#8ef" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+  </g>
+</svg>

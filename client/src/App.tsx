@@ -5,6 +5,8 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Home from "@/pages/home";
 import NotFound from "@/pages/not-found";
+import AnimatedBackground from "./components/animated-background";
+import ThemeToggle from './components/theme-toggle';
 
 function Router() {
   return (
@@ -19,7 +21,11 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <Toaster />
+        <AnimatedBackground />
+  <ThemeToggle />
+        <div className="pointer-events-none fixed inset-0 z-40">
+          <Toaster />
+        </div>
         <Router />
       </TooltipProvider>
     </QueryClientProvider>

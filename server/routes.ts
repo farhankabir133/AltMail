@@ -3,24 +3,80 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertTempEmailSchema, insertPaymentSchema } from "@shared/schema";
 import crypto from "crypto";
+import sanitizeHtml from "sanitize-html";
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // in-memory map to store provider auth tokens keyed by tempEmail id
+  const mailTokens = new Map<string, string>();
+  // in-memory map to track provider message ids we've already stored for each tempEmail
+  const mailMessageIds = new Map<string, Set<string>>();
   
   // Generate temporary email
   app.post("/api/email/generate", async (req, res) => {
     try {
-      const domains = await fetchTempMailDomains();
+      // Use Mail.tm to create an ephemeral account/address and return that as the temp email
+      const apiBase = process.env.MAILTM_BASE || 'https://api.mail.tm';
+
+      // pick a domain from mail.tm
+      const domainsResp = await fetch(`${apiBase}/domains`);
+      const domainsJson = await domainsResp.json();
+      const domains = Array.isArray(domainsJson) ? domainsJson : (domainsJson['hydra:member'] || []);
       if (!domains || domains.length === 0) {
-        return res.status(500).json({ error: "Unable to fetch email domains" });
+        return res.status(500).json({ error: 'Unable to fetch mail domains from provider' });
       }
 
-      const randomName = crypto.randomBytes(8).toString('hex');
-      const domain = domains[Math.floor(Math.random() * domains.length)];
-      const email = `${randomName}@${domain}`;
+      // create a random address
+      let randomName = crypto.randomBytes(6).toString('hex');
+      let domain = domains[Math.floor(Math.random() * domains.length)];
+      const email = `${randomName}@${domain.domain || domain.name || domain}`;
+      const password = crypto.randomBytes(12).toString('hex');
+
+      // attempt to create account - retry few times on collision
+      let accountCreated = false;
+      for (let attempt = 0; attempt < 4 && !accountCreated; attempt++) {
+        try {
+          const createResp = await fetch(`${apiBase}/accounts`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ address: email, password }),
+          });
+
+          if (createResp.ok) {
+            accountCreated = true;
+            break;
+          }
+
+          // if exists or other error, try a new random name
+          randomName = crypto.randomBytes(6).toString('hex');
+          domain = domains[Math.floor(Math.random() * domains.length)];
+        } catch (e) {
+          randomName = crypto.randomBytes(6).toString('hex');
+          domain = domains[Math.floor(Math.random() * domains.length)];
+        }
+      }
+
+      if (!accountCreated) {
+        return res.status(500).json({ error: 'Failed creating temp mail account' });
+      }
+
+      // authenticate to receive token
+      const tokenResp = await fetch(`${apiBase}/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ address: email, password }),
+      });
+
+      if (!tokenResp.ok) {
+        return res.status(500).json({ error: 'Failed to authenticate temp mail account' });
+      }
+
+      const tokenJson = await tokenResp.json();
+      const token = tokenJson.token;
+
       const emailHash = crypto.createHash('md5').update(email).digest('hex');
-      
+
       const expiresAt = new Date();
-      expiresAt.setMinutes(expiresAt.getMinutes() + 10); // 10 minutes from now
+      expiresAt.setMinutes(expiresAt.getMinutes() + 10); // 10 minutes by default
 
       const tempEmail = await storage.createTempEmail({
         email,
@@ -28,6 +84,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         expiresAt,
         isPremium: false,
       });
+
+  // store token in-memory for message polling
+  mailTokens.set(tempEmail.id, token);
+  // initialize message id set for deduplication
+  mailMessageIds.set(tempEmail.id, new Set<string>());
 
       res.json(tempEmail);
     } catch (error) {
@@ -51,26 +112,92 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(410).json({ error: "Email has expired" });
       }
 
-      // Fetch messages from Temp-Mail API
-      const apiMessages = await fetchTempMailMessages(tempEmail.emailHash);
-      
-      // Store new messages in our storage
-      const existingMessages = await storage.getMessagesByTempEmailId(id);
-      const existingMessageIds = new Set(existingMessages.map(m => m.id));
-      
-      for (const apiMessage of apiMessages) {
-        if (!existingMessageIds.has(apiMessage.mail_id)) {
-          await storage.createMessage({
-            tempEmailId: id,
-            sender: apiMessage.mail_from,
-            subject: apiMessage.mail_subject,
-            textBody: apiMessage.mail_text,
-            htmlBody: apiMessage.mail_html,
-          });
-        }
+      // Fetch messages from the configured provider (Mail.tm by default)
+      const token = mailTokens.get(id);
+      const apiBase = process.env.MAILTM_BASE || 'https://api.mail.tm';
+
+      if (!token) {
+        // If we don't have a token (maybe server restarted), return stored messages only
+        const stored = await storage.getMessagesByTempEmailId(id);
+        return res.json(stored);
       }
 
+      const messagesResp = await fetch(`${apiBase}/messages`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!messagesResp.ok) {
+        console.error('Provider messages fetch failed', await messagesResp.text());
+        const stored = await storage.getMessagesByTempEmailId(id);
+        return res.json(stored);
+      }
+
+      const messagesJson = await messagesResp.json();
+      const providerMessages = Array.isArray(messagesJson) ? messagesJson : (messagesJson['hydra:member'] || []);
+
+      // Store new messages in our storage (only real messages from provider)
+      const existingMessages = await storage.getMessagesByTempEmailId(id);
+      const existingMessageIds = new Set(existingMessages.map(m => m.id));
+
+      // get or create provider id set for this temp email
+      let providerIdSet = mailMessageIds.get(id);
+      if (!providerIdSet) {
+        providerIdSet = new Set<string>();
+        mailMessageIds.set(id, providerIdSet);
+      }
+
+      for (const apiMessage of providerMessages) {
+        // Mail.tm uses `id` for message id
+        const providerId = apiMessage.id;
+        if (!providerId) continue;
+
+        // skip if we've already stored this provider message (dedupe)
+        if (providerIdSet.has(providerId)) continue;
+
+        const sender = (apiMessage.from && (apiMessage.from.name ? `${apiMessage.from.name} <${apiMessage.from.address}>` : apiMessage.from.address)) || 'unknown@unknown';
+        const subject = apiMessage.subject || '(no subject)';
+        const textBody = apiMessage.text || apiMessage.intro || '';
+        const rawHtml = apiMessage.html || null;
+
+        // sanitize HTML to avoid scripts and unsafe content
+        const safeHtml = rawHtml ? sanitizeHtml(rawHtml, {
+          allowedTags: sanitizeHtml.defaults.allowedTags.concat([ 'img' ]),
+          allowedAttributes: {
+            a: [ 'href', 'name', 'target', 'rel' ],
+            img: [ 'src', 'alt', 'title', 'width', 'height' ],
+            '*': [ 'class', 'id', 'style' ],
+          },
+          transformTags: {
+            'a': (tagName: any, attribs: any) => {
+              // enforce safe links
+              if (attribs && attribs.href && attribs.href.startsWith('javascript:')) {
+                return { tagName: 'span', attribs: {}, text: attribs.href };
+              }
+              return { tagName: 'a', attribs: { ...attribs, rel: 'noreferrer noopener', target: '_blank' } };
+            }
+          }
+        }) : null;
+
+        // create message in storage
+        await storage.createMessage({
+          tempEmailId: id,
+          sender,
+          subject,
+          textBody,
+          htmlBody: safeHtml || undefined,
+        });
+
+        // mark provider id as stored
+        providerIdSet.add(providerId);
+      }
+
+      // return messages sorted by receivedAt (oldest first)
       const allMessages = await storage.getMessagesByTempEmailId(id);
+      allMessages.sort((a, b) => {
+        const at = a.receivedAt ? new Date(a.receivedAt).getTime() : 0;
+        const bt = b.receivedAt ? new Date(b.receivedAt).getTime() : 0;
+        return at - bt;
+      });
       res.json(allMessages);
     } catch (error) {
       console.error('Error fetching messages:', error);
@@ -225,81 +352,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Temp-Mail API helper functions
-  async function fetchTempMailDomains() {
-    try {
-      // Check if API key is subscribed
-      const response = await fetch('https://privatix-temp-mail-v1.p.rapidapi.com/request/domains/', {
-        method: 'GET',
-        headers: {
-          'X-RapidAPI-Key': process.env.RAPIDAPI_KEY || 'f9d6d21b28mshb90fb15185759d6p119886jsncd1f7372c33e',
-          'X-RapidAPI-Host': 'privatix-temp-mail-v1.p.rapidapi.com'
-        }
-      });
-      
-      if (response.ok) {
-        const domains = await response.json();
-        if (Array.isArray(domains) && domains.length > 0) {
-          return domains;
-        }
-      }
-      
-      // If API fails, use fallback domains
-      console.log('API unavailable, using fallback domains');
-      return ['tempmail.com', '10minutemail.com'];
-    } catch (error) {
-      console.error('Error fetching domains:', error);
-      return ['tempmail.com', '10minutemail.com'];
-    }
-  }
+  // provider domain fetch is handled inline in the generation flow (Mail.tm)
 
-  async function fetchTempMailMessages(emailHash: string) {
-    try {
-      // Check if API key is subscribed
-      const response = await fetch(`https://privatix-temp-mail-v1.p.rapidapi.com/request/mail/id/${emailHash}/`, {
-        method: 'GET',
-        headers: {
-          'X-RapidAPI-Key': process.env.RAPIDAPI_KEY || 'f9d6d21b28mshb90fb15185759d6p119886jsncd1f7372c33e',
-          'X-RapidAPI-Host': 'privatix-temp-mail-v1.p.rapidapi.com'
-        }
-      });
-      
-      if (response.ok) {
-        const result = await response.json();
-        if (Array.isArray(result)) {
-          return result;
-        }
-      }
-      
-      // Fallback: provide demo messages if API is not working but key exists
-      if (emailHash && Math.random() < 0.2) { // 20% chance of demo message
-        const sampleMessages = [
-          {
-            mail_id: `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-            mail_from: 'welcome@example.com',
-            mail_subject: 'Welcome to our service!',
-            mail_text: 'Thank you for trying our temporary email service. This message shows the inbox functionality is working.',
-            mail_html: '<p>Thank you for trying our temporary email service. This message shows the <strong>inbox functionality</strong> is working.</p>',
-            mail_timestamp: Math.floor(Date.now() / 1000)
-          },
-          {
-            mail_id: `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-            mail_from: 'noreply@verification.com',
-            mail_subject: 'Your verification code: 123456',
-            mail_text: 'Your verification code is: 123456. This code will expire in 10 minutes. Use it to verify your account.',
-            mail_html: '<h3>Verification Code</h3><p>Your verification code is: <strong>123456</strong></p><p>This code will expire in 10 minutes.</p>',
-            mail_timestamp: Math.floor(Date.now() / 1000)
-          }
-        ];
-        
-        return [sampleMessages[Math.floor(Math.random() * sampleMessages.length)]];
-      }
-      
-      return [];
-    } catch (error) {
-      console.error('Error fetching messages:', error);
-      return [];
-    }
-  }
+  // message fetching is now handled by Mail.tm integration in the route above.
 
   // SSLCommerz helper functions
   async function initiateSSLCommerzPayment(paymentData: any) {

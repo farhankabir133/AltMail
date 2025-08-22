@@ -73,7 +73,7 @@ export function InboxComponent({
   };
 
   return (
-    <Card className="glass-card rounded-xl border border-white/10 hover-lift">
+  <Card className="glass-card rounded-xl border hover-lift border-border">
       <CardHeader className="pb-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
@@ -88,7 +88,7 @@ export function InboxComponent({
             </div>
             <Badge
               variant="outline"
-              className="bg-primary/20 text-primary border-primary/30 px-3 py-1 rounded-lg font-bold"
+              className="bg-primary/20 text-primary border-border px-3 py-1 rounded-lg font-bold"
             >
               {messages.length}
             </Badge>
@@ -100,7 +100,7 @@ export function InboxComponent({
               size="sm"
               onClick={onRefresh}
               disabled={isRefreshing}
-              className="text-gray-600 hover:text-gray-900"
+              className="text-muted-foreground hover:text-foreground"
             >
               <RefreshCw
                 className={cn("w-4 h-4", isRefreshing && "animate-spin")}
@@ -128,34 +128,35 @@ export function InboxComponent({
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-gray-200">
+          <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
             {messages.map((message) => (
               <div
                 key={message.id}
-                className="p-6 hover:bg-gray-50 transition-colors duration-200 cursor-pointer"
+                className="p-6 transition-colors duration-200 cursor-pointer"
                 onClick={() => handleMessageClick(message)}
+                style={{ borderBottom: '1px solid var(--border)' }}
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-3 mb-2">
-                      <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center shrink-0">
+                      <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-card">
                         {getMessageIcon(message.sender)}
                       </div>
                       <div className="min-w-0">
-                        <div className="font-semibold text-gray-900 truncate">
+                        <div className="font-semibold truncate text-foreground">
                           {message.sender}
                         </div>
-                        <div className="text-sm text-gray-600">
+                        <div className="text-sm text-muted-foreground">
                           {formatTimestamp(message.receivedAt)}
                         </div>
                       </div>
                     </div>
                     <div className="mb-2">
-                      <h4 className="font-medium text-gray-900 line-clamp-1">
+                      <h4 className="font-medium line-clamp-1 text-foreground">
                         {message.subject}
                       </h4>
                     </div>
-                    <p className="text-gray-600 text-sm line-clamp-2">
+                    <p className="text-sm line-clamp-2 text-muted-foreground">
                       {getMessagePreview(message.textBody)}
                     </p>
                   </div>

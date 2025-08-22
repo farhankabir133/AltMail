@@ -73,11 +73,11 @@ export class MemStorage implements IStorage {
     const id = randomUUID();
     const message: Message = {
       id,
-      tempEmailId: insertMessage.tempEmailId,
-      sender: insertMessage.sender,
-      subject: insertMessage.subject,
-      textBody: insertMessage.textBody,
-      htmlBody: insertMessage.htmlBody,
+  tempEmailId: insertMessage.tempEmailId ?? null,
+  sender: insertMessage.sender ?? null,
+  subject: insertMessage.subject ?? null,
+  textBody: insertMessage.textBody ?? null,
+  htmlBody: insertMessage.htmlBody ?? null,
       receivedAt: new Date(),
     };
     this.messages.set(id, message);
@@ -97,12 +97,12 @@ export class MemStorage implements IStorage {
     const id = randomUUID();
     const payment: Payment = {
       id,
-      tempEmailId: insertPayment.tempEmailId,
-      transactionId: insertPayment.transactionId,
-      amount: insertPayment.amount,
-      currency: insertPayment.currency ?? "USD",
-      status: insertPayment.status,
-      paymentMethod: insertPayment.paymentMethod,
+  tempEmailId: insertPayment.tempEmailId ?? null,
+  transactionId: insertPayment.transactionId ?? null,
+  amount: insertPayment.amount ?? null,
+  currency: insertPayment.currency ?? "USD",
+  status: insertPayment.status ?? null,
+  paymentMethod: insertPayment.paymentMethod ?? null,
       createdAt: new Date(),
     };
     this.payments.set(id, payment);
