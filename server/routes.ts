@@ -10,6 +10,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const mailTokens = new Map<string, string>();
   // in-memory map to track provider message ids we've already stored for each tempEmail
   const mailMessageIds = new Map<string, Set<string>>();
+  // SSE clients per tempEmail id
+  const sseClients = new Map<string, Set<import('http').ServerResponse>>();
   
   // Generate temporary email
   app.post("/api/email/generate", async (req, res) => {
@@ -203,6 +205,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.error('Error fetching messages:', error);
       res.status(500).json({ error: "Failed to fetch messages" });
     }
+  });
+
+  // Server-Sent Events endpoint for live updates for a specific temp email
+  app.get('/api/email/:id/stream', async (req, res) => {
+    const { id } = req.params;
+    const tempEmail = await storage.getTempEmail(id);
+    if (!tempEmail) return res.status(404).end();
+
+    // Set SSE headers
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+    });
+    res.write(': connected\n\n');
+
+    let clients = sseClients.get(id);
+    if (!clients) {
+      clients = new Set();
+      sseClients.set(id, clients);
+    }
+    clients.add(res);
+
+    req.on('close', () => {
+      clients && clients.delete(res);
+    });
   });
 
   // Extend email timer (free users get 5 minutes, premium gets more)
@@ -403,5 +431,100 @@ export async function registerRoutes(app: Express): Promise<Server> {
   }
 
   const httpServer = createServer(app);
+
+  // Background poller: periodically fetch provider messages for all temp emails we have tokens for
+  const POLL_INTERVAL = Number(process.env.POLL_INTERVAL_MS || 5000);
+  async function pollProviderMessages() {
+    try {
+      const apiBase = process.env.MAILTM_BASE || 'https://api.mail.tm';
+
+      for (const entry of Array.from(mailTokens.entries())) {
+        const tempEmailId = entry[0];
+        const token = entry[1];
+        try {
+          const messagesResp = await fetch(`${apiBase}/messages`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+
+          if (!messagesResp.ok) continue;
+          const messagesJson = await messagesResp.json();
+          const providerMessages = Array.isArray(messagesJson) ? messagesJson : (messagesJson['hydra:member'] || []);
+
+          // get or create provider id set for this temp email
+          let providerIdSet = mailMessageIds.get(tempEmailId);
+          if (!providerIdSet) {
+            providerIdSet = new Set<string>();
+            mailMessageIds.set(tempEmailId, providerIdSet);
+          }
+
+          for (const apiMessage of providerMessages) {
+            const providerId = apiMessage.id;
+            if (!providerId) continue;
+            if (providerIdSet.has(providerId)) continue;
+
+            const sender = (apiMessage.from && (apiMessage.from.name ? `${apiMessage.from.name} <${apiMessage.from.address}>` : apiMessage.from.address)) || 'unknown@unknown';
+            const subject = apiMessage.subject || '(no subject)';
+            const textBody = apiMessage.text || apiMessage.intro || '';
+            const rawHtml = apiMessage.html || null;
+
+            const safeHtml = rawHtml ? sanitizeHtml(rawHtml, {
+              allowedTags: sanitizeHtml.defaults.allowedTags.concat([ 'img' ]),
+              allowedAttributes: {
+                a: [ 'href', 'name', 'target', 'rel' ],
+                img: [ 'src', 'alt', 'title', 'width', 'height' ],
+                '*': [ 'class', 'id', 'style' ],
+              },
+              transformTags: {
+                'a': (tagName: any, attribs: any) => {
+                  if (attribs && attribs.href && attribs.href.startsWith('javascript:')) {
+                    return { tagName: 'span', attribs: {}, text: attribs.href };
+                  }
+                  return { tagName: 'a', attribs: { ...attribs, rel: 'noreferrer noopener', target: '_blank' } };
+                }
+              }
+            }) : null;
+
+            const created = await storage.createMessage({
+              tempEmailId,
+              sender,
+              subject,
+              textBody,
+              htmlBody: safeHtml || undefined,
+            });
+
+            providerIdSet.add(providerId);
+
+            // Notify SSE clients if any
+            const clients = sseClients.get(tempEmailId);
+            if (clients && clients.size > 0) {
+              const payload = JSON.stringify(created);
+              for (const client of Array.from(clients)) {
+                  try {
+                    client.write(`event: message\n`);
+                    client.write(`data: ${payload}\n\n`);
+                  } catch (e) {
+                    // ignore write errors
+                  }
+                }
+            }
+          }
+        } catch (e) {
+          // ignore per-email errors so poller continues
+          console.error('Poller error for tempEmail', tempEmailId, e);
+        }
+      }
+    } catch (err) {
+      console.error('Poller top-level error', err);
+    }
+  }
+
+  // Start poller
+  const poller = setInterval(pollProviderMessages, POLL_INTERVAL);
+
+  // Clean up on server close
+  httpServer.on('close', () => {
+    clearInterval(poller);
+    sseClients.clear();
+  });
   return httpServer;
 }

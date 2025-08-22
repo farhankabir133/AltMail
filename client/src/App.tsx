@@ -6,14 +6,14 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import Home from "@/pages/home";
 import NotFound from "@/pages/not-found";
 import About from "@/pages/about";
-import AnimatedBackground from "./components/animated-background";
+import { AnimatedBackgroundWithParticles as AnimatedBackground } from "./components/animated-background";
 import ThemeToggle from './components/theme-toggle';
 
 function Router() {
   return (
     <Switch>
       <Route path="/" component={Home} />
-      <Route path="/about" component={About} />
+  <Route path="/about" component={About} />
       <Route component={NotFound} />
     </Switch>
   );

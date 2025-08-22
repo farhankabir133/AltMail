@@ -58,7 +58,7 @@ export default function Home() {
       </div>
 
       {/* Header */}
-      <header className="relative z-10 glass-effect border-b border-white/10">
+  <header className="relative z-10 glass-effect glass-panel border-b border-white/10">
         <div className="max-w-4xl mx-auto px-4 py-6 animate-slide-up">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-4">
@@ -110,7 +110,7 @@ export default function Home() {
 
         <main className="flex-1 px-4 py-8 space-y-8 min-w-0">
         {/* API Status Alert */}
-        <div className="glass-card p-6 rounded-xl border border-amber-500/20 animate-slide-up">
+  <div className="glass-card glass-panel p-6 rounded-xl border border-amber-500/20 animate-slide-up">
           <div className="flex items-start space-x-3">
             <div className="p-2 bg-amber-500/20 rounded-lg">
               <Info className="h-5 w-5 text-amber-400" />
@@ -133,7 +133,7 @@ export default function Home() {
         </div>
 
         {/* Email Display */}
-        <div className="animate-slide-up" style={{ animationDelay: '0.3s' }}>
+  <div className="animate-slide-up" style={{ animationDelay: '0.3s' }}>
           <EmailDisplay
             email={currentEmail.email}
             expiresAt={new Date(currentEmail.expiresAt)}
@@ -152,11 +152,13 @@ export default function Home() {
 
         {/* Inbox */}
         <div className="animate-slide-up" style={{ animationDelay: '0.5s' }}>
+          <div className="glass-panel">
           <InboxComponent
             messages={messages}
             onRefresh={refetchMessages}
             isRefreshing={isLoadingMessages}
           />
+          </div>
         </div>
 
         {/* Google AdSense Banner - Bottom */}

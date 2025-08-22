@@ -1,24 +1,3 @@
-/* Make Extend Time and Copy buttons fully visible in light mode */
-:root:not(.dark) .extend-btn {
-  background: linear-gradient(90deg, #06b6d4 0%, #3b82f6 100%);
-  color: #fff !important;
-  border: none !important;
-  box-shadow: 0 2px 12px 0 rgba(59,130,246,0.10);
-}
-:root:not(.dark) .extend-btn:hover {
-  filter: brightness(1.08);
-  box-shadow: 0 4px 24px 0 rgba(59,130,246,0.18);
-}
-:root:not(.dark) .copy-btn {
-  background: linear-gradient(90deg, #a21caf 0%, #7c3aed 100%);
-  color: #fff !important;
-  border: none !important;
-  box-shadow: 0 2px 12px 0 rgba(124,58,237,0.10);
-}
-:root:not(.dark) .copy-btn:hover {
-  filter: brightness(1.08);
-  box-shadow: 0 4px 24px 0 rgba(124,58,237,0.18);
-}
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -60,6 +39,7 @@
   --gradient-primary: linear-gradient(135deg, hsl(262, 83%, 58%) 0%, hsl(292, 84%, 61%) 100%);
   --gradient-secondary: linear-gradient(135deg, hsl(240, 8%, 12%) 0%, hsl(240, 10%, 18%) 100%);
   --gradient-bg: radial-gradient(ellipse at top, hsl(262, 40%, 15%) 0%, hsl(240, 10%, 4%) 70%);
+}
 
 .dark {
   --background: hsl(240, 10%, 3.9%);
@@ -219,20 +199,6 @@
   color: var(--foreground);
 }
 
-/* Make New Email button fully visible in light mode */
-:root:not(.dark) .new-email-btn {
-  background: linear-gradient(90deg, #7c3aed 0%, #a21caf 100%);
-  color: #fff !important;
-  border: none !important;
-  box-shadow: 0 2px 12px 0 rgba(124,58,237,0.10);
-}
-/* Ensure hover state is also visible */
-:root:not(.dark) .new-email-btn:hover {
-  filter: brightness(1.08);
-  box-shadow: 0 4px 24px 0 rgba(124,58,237,0.18);
-}
-}
-
 :root:not(.dark) .glass-card {
   background: linear-gradient(180deg, rgba(255,255,255,0.95), rgba(250,250,250,0.98));
   border: 1px solid rgba(15, 23, 42, 0.06);
@@ -343,6 +309,32 @@ body, .glass-card, .glass-effect, .gradient-border > * {
   background: var(--card) !important;
   color: var(--card-foreground) !important;
   border-color: var(--border) !important;
+}
+
+/* Stronger glass panel helper */
+.glass-panel {
+  border-radius: 1rem;
+  background: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02));
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid rgba(255,255,255,0.06);
+  box-shadow: 0 6px 30px rgba(10,12,20,0.45);
+}
+
+/* Lens flare helper layer to boost background glow */
+.lens-flares {
+  position: fixed;
+  inset: 0;
+  z-index: -3;
+  pointer-events: none;
+}
+
+/* Particle corner masks so network only appears subtly in corners */
+.corner-particles {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
 }
 
 /* Message body helpers to ensure long content displays fully inside dialogs */

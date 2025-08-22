@@ -53,7 +53,7 @@ export function EmailDisplay({
 
   return (
     <div className="glass-card rounded-xl border border-white/10 hover-lift">
-      <CardContent className="p-8">
+  <CardContent className="p-8 glass-panel">
         <div className="text-center mb-8">
           <div className="flex items-center justify-center mb-4">
             <div className="p-3 bg-primary/20 rounded-xl">

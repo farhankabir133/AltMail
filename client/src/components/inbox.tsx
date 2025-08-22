@@ -1,6 +1,4 @@
-import { useState, useEffect, useRef } from "react";
-// Notification sound asset
-import notificationSound from "../assets/sound_effect.wav";
+import { useState } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -29,21 +27,6 @@ export function InboxComponent({
   onForward,
   isRefreshing,
 }: InboxProps) {
-  // Ref to store previous messages length
-  const prevMessagesLength = useRef(messages.length);
-  // Ref for audio element
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  useEffect(() => {
-    if (messages.length > prevMessagesLength.current) {
-      // Play notification sound
-      if (audioRef.current) {
-        audioRef.current.currentTime = 0;
-        audioRef.current.play();
-      }
-    }
-    prevMessagesLength.current = messages.length;
-  }, [messages]);
   const [selectedMessage, setSelectedMessage] = useState<Message | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
 
@@ -90,10 +73,7 @@ export function InboxComponent({
   };
 
   return (
-    <>
-      {/* Hidden audio element for notification */}
-      <audio ref={audioRef} src={notificationSound} preload="auto" style={{ display: 'none' }} />
-      <Card className="glass-card rounded-xl border hover-lift border-border">
+  <Card className="glass-card glass-panel rounded-xl border hover-lift border-border">
       <CardHeader className="pb-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
@@ -149,7 +129,7 @@ export function InboxComponent({
           </div>
         ) : (
           <div className="divide-y" style={{ borderColor: 'var(--border)' }}>
-            {[...messages].reverse().map((message) => (
+            {messages.map((message) => (
               <div
                 key={message.id}
                 className="p-6 transition-colors duration-200 cursor-pointer"
@@ -211,6 +191,5 @@ export function InboxComponent({
         onForward={onForward}
       />
     </Card>
-    </>
   );
 }
