@@ -1,0 +1,2 @@
+<Audio file placeholder>
+This file should be replaced with a real notification.mp3 sound file. You can use any short mp3 notification sound, e.g. from https://freesound.org/ or similar public domain sources.
