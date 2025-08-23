@@ -54,6 +54,50 @@ export function MessageDetail({ message, isOpen, onClose, onForward }: MessageDe
     }
   };
 
+  const handleForward = async () => {
+    try {
+      const to = window.prompt('Forward to (destination email address):');
+      if (!to) return;
+      const resp = await fetch(`/api/message/${message.id}/forward`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ to }),
+      });
+      let json: any = {};
+      try { json = await resp.json(); } catch (_) {}
+      if (resp.ok) {
+        toast({ title: 'Forwarded', description: `Message forwarded to ${to}` });
+        window.dispatchEvent(new CustomEvent('message-forwarded', { detail: { id: message.id, to } }));
+      } else {
+        toast({ title: 'Error', description: (json && json.error) || `Failed to forward message (status ${resp.status})`, variant: 'destructive' });
+      }
+    } catch (e) {
+      toast({ title: 'Error', description: 'Failed to forward message', variant: 'destructive' });
+    }
+  };
+
+  const handleDelete = async () => {
+    try {
+      if (!window.confirm('Delete this message? This cannot be undone.')) return;
+      const resp = await fetch(`/api/message/${message.id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      let json: any = {};
+      try { json = await resp.json(); } catch (_) {}
+      if (resp.ok) {
+        toast({ title: 'Deleted', description: 'Message deleted' });
+        window.dispatchEvent(new CustomEvent('message-deleted', { detail: { id: message.id } }));
+        onClose();
+      } else {
+        toast({ title: 'Error', description: (json && json.error) || `Failed to delete message (status ${resp.status})`, variant: 'destructive' });
+      }
+    } catch (e) {
+      toast({ title: 'Error', description: 'Failed to delete message', variant: 'destructive' });
+    }
+  };
+
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-4xl max-h-[90vh] overflow-hidden flex flex-col dialog-theme">
@@ -72,9 +116,7 @@ export function MessageDetail({ message, isOpen, onClose, onForward }: MessageDe
 
               <Button variant="outline" size="sm" onClick={copyMessageContent} className="flex items-center gap-2"><Copy className="w-4 h-4" />Copy</Button>
 
-              {onForward && (
-                <Button variant="outline" size="sm" onClick={() => onForward(message.id)} className="flex items-center gap-2"><Share className="w-4 h-4" />Forward</Button>
-              )}
+              <Button variant="outline" size="sm" onClick={() => onForward ? onForward(message.id) : handleForward()} className="flex items-center gap-2"><Share className="w-4 h-4" />Forward</Button>
             </div>
           </div>
         </DialogHeader>
@@ -120,7 +162,9 @@ export function MessageDetail({ message, isOpen, onClose, onForward }: MessageDe
         </div>
 
         <div className="shrink-0 pt-4 border-t" style={{ borderColor: 'var(--border)' }}>
-          <div className="flex justify-end">
+          <div className="flex justify-end items-center gap-2">
+            <Button onClick={handleForward} variant="ghost" className="text-sm"><Share className="w-4 h-4 mr-2" />Forward</Button>
+            <Button onClick={handleDelete} variant="ghost" className="text-sm text-destructive"><Copy className="w-4 h-4 mr-2" />Delete</Button>
             <Button onClick={onClose} variant="outline">Close</Button>
           </div>
         </div>

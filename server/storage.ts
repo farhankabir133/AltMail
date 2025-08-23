@@ -88,6 +88,10 @@ export class MemStorage implements IStorage {
     return Array.from(this.messages.values()).filter(m => m.tempEmailId === tempEmailId);
   }
 
+  async getMessage(id: string): Promise<Message | undefined> {
+    return this.messages.get(id);
+  }
+
   async deleteMessage(id: string): Promise<boolean> {
     return this.messages.delete(id);
   }

@@ -1,8 +1,7 @@
-import { useState } from "react";
+import React from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { useToast } from "@/hooks/use-toast";
 import { Copy, Plus, RefreshCw, Shield, Clock } from "lucide-react";
 import { useTimer } from "@/hooks/use-timer";
 import { cn } from "@/lib/utils";
@@ -26,16 +25,12 @@ export function EmailDisplay({
   isExtending,
   isRefreshing 
 }: EmailDisplayProps) {
-  const { toast } = useToast();
   const { timeRemaining, progress, formatTime, getTimerClass } = useTimer(expiresAt);
 
   const copyToClipboard = async () => {
     try {
       await navigator.clipboard.writeText(email);
-      toast({
-        title: "Copied!",
-        description: "Email address copied to clipboard",
-      });
+      // UI toast removed; rely on subtle UI feedback (e.g., button ripple)
     } catch (error) {
       // Fallback for older browsers
       const textArea = document.createElement('textarea');
@@ -44,12 +39,11 @@ export function EmailDisplay({
       textArea.select();
       document.execCommand('copy');
       document.body.removeChild(textArea);
-      toast({
-        title: "Copied!",
-        description: "Email address copied to clipboard",
-      });
     }
   };
+
+  // Forward/Delete handlers removed per request
+
 
   return (
     <div className="glass-card rounded-xl border border-white/10 hover-lift">
@@ -92,6 +86,7 @@ export function EmailDisplay({
                 <Copy className="w-5 h-5 mr-2" />
                 Copy
               </Button>
+              
             </div>
           </div>
         </div>

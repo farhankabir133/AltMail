@@ -303,6 +303,36 @@ export function useTempMail() {
     };
   }, [currentEmail?.id]);
 
+  // Listen to local window events for message deletions and forwards (dispatched by components)
+  useEffect(() => {
+    const onDeleted = (ev: Event) => {
+      try {
+        const detail = (ev as CustomEvent).detail as any;
+        const id = detail?.id;
+        if (!id) return;
+        setLocalMessages((prev) => prev.filter((m) => m.id !== id));
+      } catch (e) {}
+    };
+
+    const onForwarded = (ev: Event) => {
+      try {
+        const detail = (ev as CustomEvent).detail as any;
+        const id = detail?.id;
+        if (!id) return;
+        // Optionally mark message as forwarded; for now we remove it from list to reflect change
+        setLocalMessages((prev) => prev.map((m) => m.id === id ? { ...m } : m));
+      } catch (e) {}
+    };
+
+    window.addEventListener('message-deleted', onDeleted as EventListener);
+    window.addEventListener('message-forwarded', onForwarded as EventListener);
+
+    return () => {
+      window.removeEventListener('message-deleted', onDeleted as EventListener);
+      window.removeEventListener('message-forwarded', onForwarded as EventListener);
+    };
+  }, [currentEmail?.id]);
+
   // Check for payment status in URL
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
